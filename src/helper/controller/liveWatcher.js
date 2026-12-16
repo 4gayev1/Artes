@@ -1,51 +1,67 @@
 /**
  * Runs as a separate process while the tests run, because the test runner
- * blocks the main process. Watches the allure results folder and pushes every
- * new file to the reporting system. Stops when LIVE_STOP_FILE appears (final sweep).
+ * blocks the main process. It creates the live run, then watches the allure
+ * results folder and pushes every new file to the reporting system.
+ *
+ * Files used to talk to the main process (paths come from the environment):
+ *   LIVE_ID_FILE    written once: the run id, or empty when the run could not be created
+ *   LIVE_STOP_FILE  created by the main process when the tests are done
+ *   LIVE_DONE_FILE  written after the final sweep, just before exiting
  */
 const fs = require("fs");
 const path = require("path");
+const { putFile } = require("./reportUploader");
 
-const { LIVE_BASE, LIVE_RUN_ID, LIVE_DIR, LIVE_SINCE, LIVE_STOP_FILE } = process.env;
-const since = Number(LIVE_SINCE) || Date.now();
+const env = process.env;
+const since = Number(env.LIVE_SINCE) || Date.now();
+const SAFE = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const sent = new Map(); // file -> "size:mtime" that was last uploaded
-const pending = new Map(); // file -> size seen in previous poll (to detect finished writes)
+const pending = new Map(); // file -> size seen in the previous poll
+let runId = null;
 let busy = false;
+let stopping = false;
+
+function done() {
+  try {
+    fs.writeFileSync(env.LIVE_DONE_FILE, "done");
+  } catch {
+    /* main process gone */
+  }
+  process.exit(0);
+}
+
+async function createRun() {
+  const res = await fetch(`${env.LIVE_BASE}/live`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: env.LIVE_NAME, project: env.LIVE_PROJECT, type: env.LIVE_TYPE }),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return (await res.json()).id;
+}
 
 async function push(file) {
-  const full = path.join(LIVE_DIR, file);
+  const full = path.join(env.LIVE_DIR, file);
   const stat = fs.statSync(full);
-  const body = fs.createReadStream(full);
-  try {
-    const res = await fetch(`${LIVE_BASE}/live/${LIVE_RUN_ID}/files/${encodeURIComponent(file)}`, {
-      method: "PUT",
-      headers: { "Content-Type": "application/octet-stream", "Content-Length": String(stat.size) },
-      body,
-      duplex: "half",
-    });
-    await res.arrayBuffer();
-    if (!res.ok && res.status !== 204) throw new Error(`HTTP ${res.status}`);
-  } finally {
-    body.destroy();
-  }
+  const res = await putFile(`${env.LIVE_BASE}/live/${runId}/files/${encodeURIComponent(file)}`, full);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
   sent.set(file, `${stat.size}:${stat.mtimeMs}`);
 }
 
 async function sweep(final) {
-  if (busy || !fs.existsSync(LIVE_DIR)) return;
+  if (busy || !runId || !fs.existsSync(env.LIVE_DIR)) return;
   busy = true;
   try {
     const files = fs
-      .readdirSync(LIVE_DIR)
-      .filter((f) => /^[A-Za-z0-9][A-Za-z0-9._-]*$/.test(f))
-      .map((f) => ({ f, s: fs.statSync(path.join(LIVE_DIR, f)) }))
+      .readdirSync(env.LIVE_DIR)
+      .filter((f) => SAFE.test(f))
+      .map((f) => ({ f, s: fs.statSync(path.join(env.LIVE_DIR, f)) }))
       .filter(({ s }) => s.isFile() && s.mtimeMs >= since - 2000)
-      // attachments first, so a result never points to a file that is not there yet
-      .sort((a, b) => Number(a.f.endsWith("-result.json")) - Number(b.f.endsWith("-result.json")));
+      // attachments first, then containers, then results: a result never points to a missing file
+      .sort((a, b) => rank(a.f) - rank(b.f));
 
     for (const { f, s } of files) {
-      const stamp = `${s.size}:${s.mtimeMs}`;
-      if (sent.get(f) === stamp) continue;
+      if (sent.get(f) === `${s.size}:${s.mtimeMs}`) continue;
       // wait until the size is stable for one poll, unless this is the last sweep
       if (!final && pending.get(f) !== s.size) {
         pending.set(f, s.size);
@@ -62,18 +78,45 @@ async function sweep(final) {
   }
 }
 
-const timer = setInterval(() => {
-  if (fs.existsSync(LIVE_STOP_FILE)) return stop();
-  sweep(false);
-}, 1000);
+function rank(f) {
+  if (f.endsWith("-result.json")) return 2;
+  if (f.endsWith("-container.json")) return 1;
+  return 0;
+}
 
-let stopping = false;
 async function stop() {
   if (stopping) return;
   stopping = true;
   clearInterval(timer);
   while (busy) await new Promise((r) => setTimeout(r, 100));
   await sweep(true);
-  // give closing handles a moment: exiting right after a stream upload can crash libuv on Windows
-  setTimeout(() => process.exit(0), 500);
+  // give closing sockets a moment: exiting right after a stream upload can crash libuv on Windows
+  setTimeout(done, 300);
 }
+
+const timer = setInterval(() => {
+  if (fs.existsSync(env.LIVE_STOP_FILE)) return stop();
+  sweep(false);
+}, 1000);
+
+(async () => {
+  for (let attempt = 1; attempt <= 3 && !runId; attempt++) {
+    try {
+      runId = await createRun();
+    } catch (err) {
+      if (attempt === 3 || fs.existsSync(env.LIVE_STOP_FILE)) {
+        console.warn(`Live streaming disabled: ${err.message}`);
+        try {
+          fs.writeFileSync(env.LIVE_ID_FILE, "");
+        } catch {
+          /* ignore */
+        }
+        clearInterval(timer);
+        return done();
+      }
+      await new Promise((r) => setTimeout(r, 1000 * attempt));
+    }
+  }
+  fs.writeFileSync(env.LIVE_ID_FILE, runId);
+  console.log(`Live run started: ${env.LIVE_BASE.replace(/\/api$/, "")}/live/${runId}`);
+})();

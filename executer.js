@@ -107,6 +107,7 @@ const flags = {
 };
 
 const liveEnabled = flags.live || artesConfig.live;
+const shouldReport = flags.reportWithTrace || artesConfig.reportWithTrace || flags.report || artesConfig.report || liveEnabled;
 
 // Reporting & Branding
 const logo             = getArgValue("--logo");
@@ -213,7 +214,8 @@ async function main() {
 
   let liveRun = null;
   if (liveEnabled && (reporterURL || artesConfig.reporterURL)) {
-    liveRun = await startLive({
+    // synchronous on purpose, see liveReporter.js
+    liveRun = startLive({
       reporterURL: reporterURL || artesConfig.reporterURL,
       projectName: projectName || artesConfig.projectName || "Artes Report",
       projectType: projectType || artesConfig.projectType || "Artes",
@@ -225,7 +227,7 @@ async function main() {
   }
 
   runTests();
-  if (liveRun) await liveRun.stop();
+  if (liveRun) liveRun.stop();
 
   const testPercentage = process.env.PERCENTAGE ? Number(process.env.PERCENTAGE) : artesConfig.testPercentage || 0;
 
@@ -270,7 +272,7 @@ async function main() {
           projectType: projectType || artesConfig.projectType || "Artes",
           reportName:  reportName  || artesConfig.reportName  || "Artes Report",
           reportPath:  reportPath  || artesConfig.reportPath  || path.join(process.cwd(), "report.zip"),
-          liveRunId:   liveRun && liveRun.runId,
+          liveRunId:   liveRun ? await liveRun.getRunId() : null,
         });
     }
   } catch (err) {
