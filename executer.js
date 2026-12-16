@@ -18,6 +18,7 @@ const { getExecutor } = require("./src/helper/controller/getExecutor");
 const { findDuplicateTestNames } = require("./src/helper/controller/findDuplicateTestNames");
 const { getEnvInfo } = require("artes/src/helper/controller/getEnvInfo");
 const { uploadReport } = require("./src/helper/controller/reportUploader");
+const { startLive } = require("./src/helper/controller/liveReporter");
 
 const fs = require("fs");
 const path = require("path");
@@ -65,6 +66,7 @@ const flags = {
   brandName:        args.includes("--brandName"),
   reportName:       args.includes("--reportName"),
   uploadReport:     args.includes("--uploadReport"),
+  live:             args.includes("--live"),
   reporterURL:      args.includes("--reporterURL"),
   projectName:      args.includes("--projectName"),
   projectType:      args.includes("--projectType"),
@@ -104,7 +106,7 @@ const flags = {
   maxReports:  args.includes("--maxReports"),
 };
 
-const shouldReport = flags.reportWithTrace || artesConfig.reportWithTrace || flags.report || artesConfig.report;
+const liveEnabled = flags.live || artesConfig.live;
 
 // Reporting & Branding
 const logo             = getArgValue("--logo");
@@ -209,18 +211,34 @@ async function main() {
   if (flags.create) return createProject(flags.createYes, flags.noDeps);
 
 
+  let liveRun = null;
+  if (liveEnabled && (reporterURL || artesConfig.reporterURL)) {
+    liveRun = await startLive({
+      reporterURL: reporterURL || artesConfig.reporterURL,
+      projectName: projectName || artesConfig.projectName || "Artes Report",
+      projectType: projectType || artesConfig.projectType || "Artes",
+      reportName:  reportName  || artesConfig.reportName  || "Artes Report",
+      resultsDir:  path.join(require("./src/helper/imports/commons").moduleConfig.modulePath, "allure-result"),
+    });
+  } else if (liveEnabled) {
+    console.warn("--live needs --reporterURL, live streaming is off");
+  }
+
   runTests();
+  if (liveRun) await liveRun.stop();
 
   const testPercentage = process.env.PERCENTAGE ? Number(process.env.PERCENTAGE) : artesConfig.testPercentage || 0;
 
   const testCoverage = testCoverageCalculator({ percentage: testPercentage });
 
   if (!testCoverage) {
+    if (liveRun) await liveRun.finish("aborted");
     cleanUp();
     process.exit(1);
   }
   
   if (testCoverage.totalTests === 0) {
+    if (liveRun) await liveRun.finish();
     cleanUp();
     process.exit(process.env.EXIT_CODE);
   }
@@ -251,12 +269,14 @@ async function main() {
           projectName: projectName || artesConfig.projectName || "Artes Report",
           projectType: projectType || artesConfig.projectType || "Artes",
           reportName:  reportName  || artesConfig.reportName  || "Artes Report",
-          reportPath:  reportPath  || artesConfig.reportPath  || path.join(process.cwd(), "report.zip")
+          reportPath:  reportPath  || artesConfig.reportPath  || path.join(process.cwd(), "report.zip"),
+          liveRunId:   liveRun && liveRun.runId,
         });
     }
   } catch (err) {
     console.error("Upload failed:", err.message);
   } finally {
+    if (liveRun) await liveRun.finish();
     cleanUp();
     process.exit(process.env.EXIT_CODE);
   }

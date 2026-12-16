@@ -72,6 +72,7 @@ function createProject(createYes, noDeps) {
     // zip: false,                   // boolean - Generate zip of report
     // uploadReport: false,          // boolean - Upload report to Artes Reporting System
     // reporterURL: "",              // string  - URL of the Artes Reporting System
+    // live: false,                  // boolean - Stream results to the reporting system while tests run (needs reporterURL)
     // projectName: "Artes Report",  // string  - Name of the project in the Artes Reporting System
     // projectType: "Artes",         // string  - Type/category of the project (e.g., UI, API)
     // reportPath: "./report.zip",   // string  - Path to the report zip file to be uploaded
