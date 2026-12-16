@@ -37,7 +37,9 @@ async function createRun() {
     body: JSON.stringify({ name: env.LIVE_NAME, project: env.LIVE_PROJECT, type: env.LIVE_TYPE }),
   });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return (await res.json()).id;
+  const run = await res.json();
+  // older servers do not send live_url: build it the same way they would
+  return { id: run.id, url: run.live_url || `${env.LIVE_BASE.replace(/\/api$/, "")}/live/${run.id}` };
 }
 
 async function push(file) {
@@ -100,9 +102,10 @@ const timer = setInterval(() => {
 }, 1000);
 
 (async () => {
+  let liveUrl = null;
   for (let attempt = 1; attempt <= 3 && !runId; attempt++) {
     try {
-      runId = await createRun();
+      ({ id: runId, url: liveUrl } = await createRun());
     } catch (err) {
       if (attempt === 3 || fs.existsSync(env.LIVE_STOP_FILE)) {
         console.warn(`Live streaming disabled: ${err.message}`);
@@ -118,5 +121,5 @@ const timer = setInterval(() => {
     }
   }
   fs.writeFileSync(env.LIVE_ID_FILE, runId);
-  console.log(`Live run started: ${env.LIVE_BASE.replace(/\/api$/, "")}/live/${runId}`);
+  console.log(`Live URL: ${liveUrl}`);
 })();
