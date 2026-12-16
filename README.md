@@ -164,6 +164,7 @@ npx artes [options]
 | `--brandName` | Set the brand name displayed next to the logo | `artes --brandName 'My Company'` |
 | `--reportName` | Report name on the summary widget | `artes --reportName 'Alma UI'` |
 | `--uploadReport` | Upload the generated report to Artes Reporting System | `artes -r --zip --uploadReport --reporterURL "https://example.com"` |
+| `--live` | Stream test results to the Artes Reporting System while the run is going (needs `--reporterURL`). Prints `Live URL: ...` when the run starts, then uploads the report and prints `Report URL: ...` (no `--zip` or `--uploadReport` needed) | `artes --live --reporterURL "https://example.com/api/report"` |
 | `--reporterURL` | URL of the Artes Reporting System | `artes --uploadReport --reporterURL "https://example.com"` |
 | `--projectName` | Project name in the Artes Reporting System (default: `"Artes Report"`) | `artes --uploadReport --reporterURL "https://example.com" --projectName "My Project"` |
 | `--projectType` | Project type for reporting, e.g., UI, API (default: `"Artes"`) | `artes --uploadReport --reporterURL "https://example.com" --projectType "API"` |
@@ -717,6 +718,7 @@ Artes has a built-in integration with the Artes Reporting System. By configuring
 | ---------------- | ----------------------------- | ---------------------------------------------------------------------- |
 | `uploadReport`   | `false`                       | Automatically upload the report to Artes Reporting System after tests. |
 | `reporterURL`    | `""`                          | URL of the Artes Reporting System instance to upload the report to.    |
+| `live`           | `false`                       | Stream test results to the Artes Reporting System while the run is going, then upload the report. Needs `reporterURL`. The console prints the `Live URL` and the `Report URL`. |
 | `projectName`    | `"Artes Report"`              | Name of the project in the Artes Reporting System.                     |
 | `projectType`    | `"Artes"`                     | Type/category of the project (e.g., UI, API).                          |
 | `reportName`     | `"Artes Report"`              | Display name of the report in the Artes Reporting System.              |

@@ -61,6 +61,10 @@ function showHelp() {
             --reporterURL             URL of the Artes Reporting System
                 Usage: artes --uploadReport --reporterURL "https://example.com/upload"
   
+            --live                    Stream test results to the Artes Reporting System while the run is going,
+                                      then upload the report (no --zip or --uploadReport needed)
+                Usage: artes --live --reporterURL "https://example.com/api/report"
+  
             --projectName             Project name in the Artes Reporting System (default: "Artes Report")
                 Usage: artes --uploadReport --reporterURL "https://example.com/upload" --projectName "My Project"
   
