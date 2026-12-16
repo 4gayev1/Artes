@@ -214,7 +214,6 @@ async function main() {
 
   let liveRun = null;
   if (liveEnabled && (reporterURL || artesConfig.reporterURL)) {
-    // synchronous on purpose, see liveReporter.js
     liveRun = startLive({
       reporterURL: reporterURL || artesConfig.reporterURL,
       projectName: projectName || artesConfig.projectName || "Artes Report",
@@ -226,7 +225,6 @@ async function main() {
     console.warn("--live needs --reporterURL, live streaming is off");
   }
 
-  // a live run always ends with its report: zip it and upload it
   if (liveRun) process.env.ZIP = "true";
 
   runTests();

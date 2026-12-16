@@ -5,14 +5,7 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const { resolveEndpoints } = require("./reportUploader");
 
-/**
- * Live streaming of allure results to the Artes Reporting System.
- *
- * Start and stop are synchronous on purpose: the Artes CLI generates the report
- * with deasync, which deadlocks when it runs after an `await`. All network work
- * happens in the watcher process. Nothing here throws: if the reporting system
- * cannot be reached the tests run normally.
- */
+
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
@@ -56,8 +49,6 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
       },
     });
     child.on("error", (err) => console.warn(`Live streaming disabled: ${err.message}`));
-    // Node must see the child exit before the CLI calls process.exit(), otherwise
-    // libuv on Windows aborts with "UV_HANDLE_CLOSING" (see finish()).
     child.exited = new Promise((resolve) => child.once("exit", resolve).once("error", resolve));
   } catch (err) {
     console.warn(`Live streaming disabled: ${err.message}`);
@@ -74,7 +65,6 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
   const cleanupFiles = () => Object.values(files).forEach((f) => fs.rmSync(f, { force: true }));
 
   return {
-    /** Flush the last files and stop the watcher. Synchronous, waits at most 60 s. */
     stop() {
       try {
         fs.writeFileSync(files.stop, "stop");
@@ -87,7 +77,6 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
       }
     },
 
-    /** Id of the run on the server, or null when it could not be created. */
     async getRunId() {
       const until = Date.now() + 15000;
       let id = readId();
@@ -98,7 +87,6 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
       return id;
     },
 
-    /** Mark the run as ended on the server. */
     async finish(status = "finished") {
       const id = await this.getRunId();
       await Promise.race([child.exited, new Promise((r) => setTimeout(r, 5000))]);
