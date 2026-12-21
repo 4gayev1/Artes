@@ -3,7 +3,6 @@ const path = require("path");
 const http = require("http");
 const https = require("https");
 
-
 function resolveEndpoints(reporterURL) {
   const u = new URL(reporterURL);
   let p = u.pathname.replace(/\/+$/, "");
@@ -12,7 +11,6 @@ function resolveEndpoints(reporterURL) {
   const base = `${u.origin}${p}`;
   return { base, report: `${base}/report`, stream: `${base}/report/stream`, live: `${base}/live` };
 }
-
 
 function putFile(url, filePath, headers = {}) {
   const lib = url.startsWith("https:") ? https : http;
@@ -33,7 +31,7 @@ function putFile(url, filePath, headers = {}) {
           try {
             json = text ? JSON.parse(text) : null;
           } catch {
-          }
+                      }
           resolve({ status: res.statusCode, ok: res.statusCode >= 200 && res.statusCode < 300, json, text });
         });
         res.on("error", reject);
@@ -96,8 +94,19 @@ async function uploadReport({
     throw new Error(data.error || `Upload failed with HTTP ${response.status}`);
   }
 
-  console.log("Report URL:", data.report.report_url);
+  console.log("Report URL:", sameOrigin(data.report.report_url, reporterURL));
   return data;
+}
+
+function sameOrigin(link, reporterURL) {
+  try {
+    const l = new URL(link);
+    const r = new URL(reporterURL);
+    if (l.hostname !== r.hostname) return link;
+    return `${r.origin}${l.pathname}${l.search}${l.hash}`;
+  } catch {
+    return link;
+  }
 }
 
 module.exports = {

@@ -5,7 +5,6 @@ const crypto = require("crypto");
 const { spawn } = require("child_process");
 const { resolveEndpoints } = require("./reportUploader");
 
-
 function sleepSync(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
@@ -40,6 +39,7 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
         LIVE_BASE: endpoints.base,
         LIVE_DIR: resultsDir,
         LIVE_SINCE: String(Date.now()),
+        LIVE_PARENT_PID: String(process.pid),
         LIVE_NAME: reportName,
         LIVE_PROJECT: projectName,
         LIVE_TYPE: projectType,
@@ -65,7 +65,7 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
   const cleanupFiles = () => Object.values(files).forEach((f) => fs.rmSync(f, { force: true }));
 
   return {
-    stop() {
+        stop() {
       try {
         fs.writeFileSync(files.stop, "stop");
       } catch {
@@ -77,7 +77,7 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
       }
     },
 
-    async getRunId() {
+        async getRunId() {
       const until = Date.now() + 15000;
       let id = readId();
       while (!fs.existsSync(files.id) && Date.now() < until) {
@@ -87,7 +87,7 @@ function startLive({ reporterURL, projectName, projectType, reportName, resultsD
       return id;
     },
 
-    async finish(status = "finished") {
+        async finish(status = "finished") {
       const id = await this.getRunId();
       await Promise.race([child.exited, new Promise((r) => setTimeout(r, 5000))]);
       cleanupFiles();
